@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis</title>
+<script src="https://telegram.org"></script>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; padding:14px; min-height:100vh; color:#fff; font-family:system-ui,sans-serif;
+         background:radial-gradient(circle at 50% 0,#4a0b12,#0c0607 55%) fixed #0c0607; }
+  header { text-align:center; padding:10px 0 4px; }
+  .core { width:76px; height:76px; margin:0 auto; border-radius:50%; border:3px solid #ff3b47;
+          background:radial-gradient(circle,#fff 0,#ff3b47 22%,#3a060b 65%);
+          box-shadow:0 0 28px #ff1f2e; animation:pulse 2.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 8px #ff1f2e; } }
+  h1 { margin:12px 0 2px; letter-spacing:8px; font-size:26px; }
+  header small { color:#c8a0a4; }
+  nav { display:flex; gap:8px; overflow-x:auto; position:sticky; top:0; padding:12px 0; background:#14080aee; }
+  nav button { white-space:nowrap; padding:10px 16px; border-radius:20px; }
+  button { color:inherit; font:600 14px system-ui,sans-serif; border:1px solid #ff3b4740;
+           background:linear-gradient(160deg,#2a1013,#160a0c); cursor:pointer; }
+  button:active { transform:scale(.96); }
+  nav button.on, #send { background:linear-gradient(160deg,#ff3b47,#a50915); border-color:#ff6b74; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .grid button { min-height:64px; padding:12px 8px; border-radius:18px; box-shadow:0 4px 14px #0008; }
+  .grid button span { display:block; font-size:30px; margin-bottom:6px; }
+  #form { display:none; position:fixed; left:0; right:0; bottom:0; padding:18px;
+          background:#1b0b0e; border-top:2px solid #ff3b47; border-radius:22px 22px 0 0; }
+  #form input, #form button { width:100%; margin-top:10px; padding:14px; border-radius:14px; }
+  #form input { font-size:16px; border:0; }
+</style>
+</head>
+<body>
+<header><div class="core"></div><h1>JARVIS</h1><small>Выбери команду</small></header>
+<nav id="tabs"></nav>
+<div id="menu" class="grid"></div>
+<form id="form">
+  <b id="title"></b>
+  <div id="fields"></div>
+  <button id="send">Отправить</button>
+  <button type="button" id="cancel">Отмена</button>
+</form>
+<div style="height:260px"></div>
+<script>
+const tg = window.Telegram.WebApp;
+tg.ready();
+tg.expand();
+
+const ALLOWED = new Set();
+ALLOWED.add(5189437630);
+ALLOWED.add(7573589066);
+
+const uid = tg.initDataUnsafe?.user?.id;
+if (!ALLOWED.has(uid)) {
+  document.body.innerHTML = "<h2 style='text-align:center;margin-top:40vh;color:#ff3b47'>⛔ Доступ запрещён</h2>";
+  throw new Error("Access denied");
+}
+
+const sections = {
+  "Быстрые кнопки": "📸 Скриншот|🟢 Открыть DS|🔴 Закрыть DS|▶️ Открыть YouTube|⏹ Закрыть YouTube|🟣 Открыть WB|✖️ Закрыть WB|🎮 Открыть Steam|❌ Закрыть Steam|✈️ Открыть ТГ|🚫 Закрыть ТГ|📝 Открыть блокнот|🗑 Закрыть блокнот|⛏ Открыть Offline Horizon|🧱 Закрыть Offline Horizon|💤 Сон|🔄 Перезагрузка|🛑 Выключить ПК",
+  "Ответ боту": "да|нет|помощь",
+  "Программы и папки": "открой …|открой сайт …|открой папку …|закрой окно|закрой …|настройки …",
+  "Интернет": "найди …|найди в … …|найди на … …|найди видео …|включи на ютубе …|включи музыку …|включи фильм …|включи сериал …|погода в …|маршрут до …|рецепт …|письмо на …",
+  "Печать, мышь, экран": "напечатай …|прокрути вверх|прокрути вниз|клик|двойной клик|правый клик|мышь вверх|мышь вниз|мышь влево|мышь вправо|скриншот",
+  "Файлы": "создай папку …|создай файл …|найди файл …|открой файл …|скопируй файл … в …|перемести файл … в …|переименуй файл … в …|удали файл …|заархивируй …|свободное место",
+  "Заметки и списки": "запиши …|покажи заметки|добавь в дела …|добавь в покупки …|покажи дела|покажи покупки|вычеркни из дел …|вычеркни из покупок …",
+  "Время и мелочи": "который час|какое сегодня число|напомни через … минут …|запусти секундомер|останови секундомер|посчитай …|подбрось монетку|случайное число от … до …|придумай пароль",
+  "Компьютер": "батарея|состояние компьютера|мой ip|выключи компьютер|перезагрузи компьютер|отмени выключение",
+  "Скопированный текст": "прочитай буфер|посчитай слова|большими буквами|маленькими буквами",
+  "ИИ (платный ключ)": "напиши …|сочини …|придумай …|составь …|объясни …|переведи …|реши …|научи …|посоветуй …|проверь …|расскажи …|напиши код …|нарисуй код …|исправь ошибки|сократи|перепиши|ответь на это|переведи буфер|перескажи|объясни это|проверь код",
+  "Текст и документы": "копируй|вставь|вырежи|выдели всё|отмени|повтори|замени|жирный|курсив|подчеркни|удали слово|в начало строки|в начало|в конец|сохрани|сохрани как|открой файл|печать|переименуй|найди на странице",
+  "Браузер": "новая вкладка|закрой вкладку|верни вкладку|следующая вкладка|предыдущая вкладка|обнови страницу|назад|вперёд|новое окно|инкогнито|открой историю|открой скачанное|добавь в закладки|адресная строка",
+  "Окна и столы": "сверни всё|разверни окно|окно влево|окно вправо|переключи окно|все окна|полный экран|увеличь масштаб|уменьши масштаб|новый рабочий стол|следующий рабочий стол|предыдущий рабочий стол|второй экран",
+  "Звук": "громче|тише|без звука|пауза|следующий трек|предыдущий трек",
+  "Windows и клавиши": "заблокируй компьютер|поиск windows|уведомления|быстрые настройки|история буфера|эмодзи|диктовка|запись экрана|область экрана|нажми ввод|отмена|следующее поле|пробел|страница вверх|страница вниз"
+};
+
+const $ = id => document.getElementById(id);
+const dangerous = ["💤 Сон", "🔄 Перезагрузка", "🛑 Выключить ПК"];
+let template = "";
+
+function run(cmd) {
+  if (cmd.includes("…")) return ask(cmd);
+  if (dangerous.includes(cmd)) {
+    tg.showConfirm(cmd + "?", ok => ok && tg.sendData(cmd));
+  } else {
+    tg.sendData(cmd);
+  }
+}
+
+function ask(cmd) {
+  template = cmd;
+  $("title").textContent = cmd;
+  $("fields").replaceChildren(...cmd.match(/…/g).map(() => {
+    const input = document.createElement("input");
+    input.required = true;
+    return input;
+  }));
+  $("form").style.display = "block";
+  $("fields").firstChild.focus();
+}
+
+$("form").onsubmit = e => {
+  e.preventDefault();
+  const values = [...$("fields").children].map(i => i.value.trim());
+  tg.sendData(template.replace(/…/g, () => values.shift()));
+};
+$("cancel").onclick = () => $("form").style.display = "none";
+
+for (const [name, list] of Object.entries(sections)) {
+  const tab = document.createElement("button");
+  tab.textContent = name;
+  tab.onclick = () => {
+    for (const t of $("tabs").children) t.classList.toggle("on", t === tab);
+    $("menu").replaceChildren(...list.split("|").map(card));
+  };
+  $("tabs").appendChild(tab);
+}
+$("tabs").firstChild.click();
+
+function card(cmd) {
+  const b = document.createElement("button");
+  const [first, ...rest] = cmd.split(" ");
+  if (/\p{Extended_Pictographic}/u.test(first)) {
+    const icon = document.createElement("span");
+    icon.textContent = first;
+    b.append(icon, rest.join(" "));
+  } else {
+    b.textContent = cmd;
+  }
+  b.onclick = () => run(cmd);
+  return b;
+}
+</script>
+</body>
+</html>
